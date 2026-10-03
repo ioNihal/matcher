@@ -1,0 +1,309 @@
+// FindMyCrush — Prisma schema
+//
+// Design notes that matter for correctness:
+//  * `Crush.targetPhone` is the source of truth, NOT `targetUserId`. A crush can
+//    target someone who has not registered yet. Reciprocal matching therefore
+//    always compares phone numbers, never user ids.
+//  * `Match` has a unique constraint on the ordered user-id pair. That single
+//    constraint is what makes duplicate match events structurally impossible.
+//  * `SmsMessage` has a unique constraint on (matchId, recipientId) so the SMS
+//    retry worker can never deliver the same notification twice.
+
+generator client {
+  provider   = "prisma-client"
+  output     = "../src/generated/prisma"
+  engineType = "client"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum UserStatus {
+  ACTIVE
+  BLOCKED
+  /// PII scrubbed, rows retained as tombstones so audit trails stay referentially valid.
+  DELETED
+}
+
+enum OtpPurpose {
+  REGISTER
+  RESET_PIN
+}
+
+enum CrushStatus {
+  /// Counts toward a potential mutual match.
+  ACTIVE
+  /// Both sides reciprocated. Terminal — the slot is never released.
+  MATCHED
+  /// Cooldown elapsed without a reciprocal crush. No longer matchable.
+  EXPIRED
+}
+
+enum SmsTemplate {
+  OTP_VERIFY
+  MATCH_NOTIFICATION
+}
+
+enum SmsStatus {
+  QUEUED
+  SENT
+  DELIVERED
+  FAILED
+  /// Intentionally not sent (duplicate detected, provider disabled, dev mode).
+  SKIPPED
+}
+
+// ---------------------------------------------------------------------------
+// Core
+// ---------------------------------------------------------------------------
+
+model User {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// E.164 format: "+919876543210". The single canonical identity.
+  ///
+  /// Widened well past the 16 characters a real E.164 Indian number needs
+  /// because account deletion replaces it with a `deleted:<uuid>` tombstone,
+  /// which must stay unique and cannot collide with a dialable number. Real
+  /// numbers remain 13 characters; the extra width costs nothing.
+  phone String @unique @db.VarChar(64)
+  /// Last two digits, for admin display only. Never returned to end users.
+  phoneLast2 String @db.VarChar(2)
+  /// argon2id hash. Never leaves the server.
+  pinHash String @db.VarChar(255)
+
+  isAdmin Boolean @default(false)
+  status UserStatus @default(ACTIVE)
+
+  /// Brute-force protection for the 4-digit PIN.
+  failedLogins Int @default(0)
+  lockedUntil DateTime?
+
+  ageVerifiedAt DateTime?
+  termsAcceptedAt DateTime?
+  privacyAcceptedAt DateTime?
+
+  lastLoginAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sessions        Session[]
+  otps            Otp[]
+  crushes         Crush[]         @relation("CrushOwner")
+  crushesTargeted Crush[]         @relation("CrushTarget")
+  matchesAsLow    Match[]         @relation("MatchLow")
+  matchesAsHigh   Match[]         @relation("MatchHigh")
+  smsMessages     SmsMessage[]
+  auditLogs       AuditLog[]
+
+  @@index([status])
+  @@index([createdAt])
+  @@index([lastLoginAt])
+  @@map("users")
+}
+
+model Session {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+
+  /// SHA-256 of the raw cookie token. The raw token is never stored, so a
+  /// database leak cannot be replayed as a login.
+  tokenHash String @unique @db.VarChar(64)
+
+  userAgent String? @db.VarChar(300)
+  /// HMAC of the IP address. Raw IPs are not persisted.
+  ipHash String? @db.VarChar(64)
+
+  expiresAt DateTime
+  lastUsedAt DateTime @default(now())
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model Otp {
+  id String @id @default(uuid()) @db.Uuid
+
+  phone String @db.VarChar(16)
+  purpose OtpPurpose
+
+  /// HMAC-SHA256(pepper, phone|purpose|code). A 6-digit code is far too
+  /// low-entropy to store in plaintext.
+  codeHash String @db.VarChar(128)
+
+  attempts Int @default(0)
+  providerMsgId String? @db.VarChar(128)
+  ipHash String? @db.VarChar(64)
+
+  userId String? @db.Uuid
+
+  expiresAt DateTime
+  consumedAt DateTime?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  smsMessage SmsMessage?
+
+  @@index([phone, purpose, createdAt])
+  @@index([expiresAt])
+  @@map("otps")
+}
+
+// ---------------------------------------------------------------------------
+// Matching
+// ---------------------------------------------------------------------------
+
+model Crush {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+
+  /// 1-based slot number. Each slot carries its own independent cooldown.
+  slotIndex Int
+
+  targetPhone String @db.VarChar(16)
+  /// Populated when the target registers. Null means "not registered yet".
+  targetUserId String? @db.Uuid
+
+  status CrushStatus @default(ACTIVE)
+
+  /// Frozen at submission time from the admin-configured cooldown. Changing the
+  /// setting later never retroactively shortens or extends an existing slot.
+  cooldownUntil DateTime
+
+  matchedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation("CrushOwner", fields: [userId], references: [id], onDelete: Cascade)
+  targetUser User? @relation("CrushTarget", fields: [targetUserId], references: [id], onDelete: Cascade)
+
+  matchAsCrushLow Match? @relation("MatchCrushLow")
+  matchAsCrushHigh Match? @relation("MatchCrushHigh")
+
+  @@unique([userId, slotIndex])
+  @@index([targetPhone, status])
+  @@index([targetUserId])
+  @@index([status, cooldownUntil])
+  @@index([userId, status])
+  @@map("crushes")
+}
+
+model Match {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// Always ordered: userLowId is the lexicographically smaller uuid.
+  /// The unique constraint on this pair is the duplicate-match guard.
+  userLowId String @db.Uuid
+  userHighId String @db.Uuid
+
+  crushLowId String @unique @db.Uuid
+  crushHighId String @unique @db.Uuid
+
+  createdAt DateTime @default(now())
+
+  userLow User @relation("MatchLow", fields: [userLowId], references: [id], onDelete: Cascade)
+  userHigh User @relation("MatchHigh", fields: [userHighId], references: [id], onDelete: Cascade)
+  crushLow Crush @relation("MatchCrushLow", fields: [crushLowId], references: [id], onDelete: Cascade)
+  crushHigh Crush @relation("MatchCrushHigh", fields: [crushHighId], references: [id], onDelete: Cascade)
+
+  smsMessages SmsMessage[]
+
+  @@unique([userLowId, userHighId])
+  @@index([createdAt])
+  @@map("matches")
+}
+
+// ---------------------------------------------------------------------------
+// Messaging
+// ---------------------------------------------------------------------------
+
+model SmsMessage {
+  id String @id @default(uuid()) @db.Uuid
+
+  matchId String? @db.Uuid
+  otpId String? @unique @db.Uuid
+  /// Null for OTP rows: at the time a registration code is sent the account does
+  /// not exist yet, so the recipient is identified only by `toPhone`.
+  recipientId String? @db.Uuid
+
+  toPhone String @db.VarChar(16)
+  template SmsTemplate
+  body String @db.VarChar(1000)
+
+  provider String @db.VarChar(32)
+  providerMsgId String? @db.VarChar(128)
+
+  status SmsStatus @default(QUEUED)
+  attempts Int @default(0)
+  nextRetryAt DateTime @default(now())
+  lastError String? @db.VarChar(500)
+  sentAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  match Match? @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  otp Otp? @relation(fields: [otpId], references: [id], onDelete: SetNull)
+  recipient User? @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+
+  /// Postgres treats NULLs as distinct, so OTP rows (matchId IS NULL) are
+  /// unconstrained by this index while match rows are fully deduplicated.
+  @@unique([matchId, recipientId])
+  @@index([status, nextRetryAt])
+  @@index([createdAt])
+  @@index([recipientId])
+  @@map("sms_messages")
+}
+
+// ---------------------------------------------------------------------------
+// Infrastructure
+// ---------------------------------------------------------------------------
+
+model RateLimit {
+  key String @id @db.VarChar(300)
+  windowStart DateTime @default(now())
+  count Int @default(0)
+  expiresAt DateTime
+
+  @@index([expiresAt])
+  @@map("rate_limits")
+}
+
+model AppSetting {
+  key String @id @db.VarChar(64)
+  value Json
+  updatedBy String? @db.Uuid
+  updatedAt DateTime @updatedAt
+
+  @@map("app_settings")
+}
+
+model AuditLog {
+  id String @id @default(uuid()) @db.Uuid
+  actorId String? @db.Uuid
+
+  action String @db.VarChar(80)
+  entity String? @db.VarChar(40)
+  entityId String? @db.VarChar(80)
+  metadata Json?
+  ipHash String? @db.VarChar(64)
+
+  createdAt DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([actorId])
+  @@index([action])
+  @@map("audit_logs")
+}

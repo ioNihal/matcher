@@ -1,0 +1,197 @@
+@import 'tailwindcss';
+
+/*
+ * Find My Crush — design tokens.
+ *
+ * Style: Playful Visual. Deep plum ground, warm blush and violet mid-tones, and a
+ * single high-energy lime that is reserved almost entirely for the moment of a
+ * match, so "you got a match" is the only thing on screen that shouts.
+ *
+ * Everything the app needs is expressed as a token rather than a raw hex value, so
+ * the palette can be retuned in one place.
+ */
+
+@theme {
+  /* Ground */
+  --color-plum-950: #12071a;
+  --color-plum-900: #1c0c28;
+  --color-plum-800: #2a1438;
+  --color-plum-700: #3a1d4d;
+  --color-plum-600: #4d2a63;
+
+  /* Warm mid-tones */
+  --color-blush-400: #f7a8c4;
+  --color-blush-500: #f472a0;
+  --color-blush-600: #e25585;
+
+  --color-violet-400: #b78cff;
+  --color-violet-500: #9d5cff;
+  --color-violet-600: #8340e6;
+
+  /* Reserved for matches and success */
+  --color-lime-300: #d8ff7a;
+  --color-lime-400: #bdf542;
+  --color-lime-500: #a3e029;
+
+  /* Neutrals, tuned warm so they sit inside the plum ground rather than on it */
+  --color-cream: #fdf6f0;
+  --color-mist: #cbb8d6;
+
+  --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
+  --font-sans: var(--font-inter-tight), ui-sans-serif, system-ui, sans-serif;
+
+  --radius-card: 1.5rem;
+
+  --shadow-glow: 0 0 0 1px rgb(183 140 255 / 0.25), 0 18px 50px -18px rgb(157 92 255 / 0.6);
+  --shadow-lift: 0 22px 60px -24px rgb(18 7 26 / 0.9);
+}
+
+/*
+ * Base layer.
+ *
+ * Mobile-first: the overwhelming majority of traffic is a phone in one hand, so
+ * touch targets start at 48px and the layout is a single column until there is
+ * genuinely room for more.
+ */
+@layer base {
+  html {
+    color-scheme: dark;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: var(--color-plum-950);
+    color: var(--color-cream);
+    font-family: var(--font-sans);
+    /* Prevents iOS Safari inflating text in landscape. */
+    -webkit-font-smoothing: antialiased;
+    /* Stops the whole page rubber-banding behind a fixed header. */
+    overscroll-behavior-y: none;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-optical-sizing: auto;
+    /* Display serif at large sizes needs tighter tracking to hold together. */
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  /* A single visible focus treatment everywhere, for keyboard users. */
+  :focus-visible {
+    outline: 2px solid var(--color-lime-400);
+    outline-offset: 2px;
+    border-radius: 0.25rem;
+  }
+
+  /* Respect a stated preference for less motion; the glow animations are decorative. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  /* The app's one container. */
+  .shell {
+    width: 100%;
+    max-width: 30rem;
+    margin-inline: auto;
+    padding-inline: 1.25rem;
+  }
+
+  @media (min-width: 48rem) {
+    .shell {
+      max-width: 44rem;
+    }
+  }
+
+  .card {
+    background: linear-gradient(
+      160deg,
+      color-mix(in oklab, var(--color-plum-700) 70%, transparent),
+      color-mix(in oklab, var(--color-plum-900) 92%, transparent)
+    );
+    border: 1px solid color-mix(in oklab, var(--color-violet-400) 18%, transparent);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-lift);
+  }
+
+  .field {
+    width: 100%;
+    min-height: 3rem;
+    padding: 0.75rem 1rem;
+    background: color-mix(in oklab, var(--color-plum-950) 55%, transparent);
+    border: 1px solid color-mix(in oklab, var(--color-violet-400) 25%, transparent);
+    border-radius: 0.875rem;
+    color: var(--color-cream);
+    /* 16px minimum stops iOS Safari zooming the viewport on focus. */
+    font-size: 1rem;
+  }
+
+  .field::placeholder {
+    color: color-mix(in oklab, var(--color-mist) 55%, transparent);
+  }
+
+  .field:focus {
+    border-color: var(--color-violet-400);
+    outline: none;
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-violet-500) 30%, transparent);
+  }
+
+  .field[aria-invalid='true'] {
+    border-color: var(--color-blush-500);
+  }
+}
+
+@layer utilities {
+  /* Gradient text for the one hero headline. */
+  .text-shimmer {
+    background: linear-gradient(100deg, var(--color-cream) 10%, var(--color-blush-400) 50%, var(--color-violet-400) 90%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  @keyframes float-slow {
+    0%,
+    100% {
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+    50% {
+      transform: translate3d(0, -14px, 0) scale(1.04);
+    }
+  }
+
+  .animate-float {
+    animation: float-slow 9s ease-in-out infinite;
+  }
+
+  @keyframes pulse-ring {
+    0% {
+      box-shadow: 0 0 0 0 color-mix(in oklab, var(--color-lime-400) 45%, transparent);
+    }
+    70% {
+      box-shadow: 0 0 0 14px transparent;
+    }
+    100% {
+      box-shadow: 0 0 0 0 transparent;
+    }
+  }
+
+  .animate-ring {
+    animation: pulse-ring 2.4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+}

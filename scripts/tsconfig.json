@@ -1,0 +1,19 @@
+{
+  "//": "Used only by `tsx` when running scripts/*.ts. See the note on server-only below.",
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@/*": ["../src/*"],
+      // `server-only` is a build-time guard: it throws when imported from a client
+      // component. That is exactly what we want inside Next, but it also throws in a
+      // plain Node process, which is what a script is. Pointing the import at the
+      // same stub the test suite uses keeps scripts runnable.
+      //
+      // This mapping is scoped to THIS file only. Putting it in the root tsconfig
+      // would disable the guard application-wide, which is the one thing the package
+      // exists to prevent.
+      "server-only": ["../tests/stubs/server-only.ts"]
+    }
+  },
+  "include": ["../scripts/**/*.ts", "../src/**/*.ts", "../src/**/*.tsx", "../tests/stubs/**/*.ts"]
+}

@@ -1,0 +1,98 @@
+import 'dotenv/config'
+import { z } from 'zod'
+
+const serverSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+
+    // Pooled connection for runtime traffic. On Vercel this MUST point at a
+    // pooler (PgBouncer / Supabase / Neon) or the database will refuse
+    // connections once the plan connection limit is reached.
+    DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+    // Direct (unpooled) connection used only by `prisma migrate`.
+    DIRECT_URL: z.string().min(1).optional(),
+    // Dedicated database for the integration suite, which truncates tables.
+    TEST_DATABASE_URL: z.string().min(1).optional(),
+
+    SESSION_SECRET: z.string().min(32, 'SESSION_SECRET must be at least 32 chars'),
+    OTP_PEPPER: z.string().min(32, 'OTP_PEPPER must be at least 32 chars'),
+    CRON_SECRET: z.string().min(16, 'CRON_SECRET must be at least 16 chars'),
+
+    APP_URL: z.string().url('APP_URL must be an absolute URL'),
+
+    SMS_PROVIDER: z.enum(['mock', 'msg91']).default('mock'),
+    DEV_TOOLS: z.string().optional(),
+    MSG91_AUTH_KEY: z.string().optional(),
+    MSG91_AUTH_TEMPLATE_ID: z.string().optional(),
+    MSG91_SMS_TEMPLATE_ID: z.string().optional(),
+    MSG91_SENDER_ID: z.string().default('FMCMC'),
+
+    BOOTSTRAP_ADMIN_PHONE: z.string().optional(),
+    BOOTSTRAP_ADMIN_PIN: z.string().optional(),
+
+    /**
+     * Bypasses the production invariant checks below.
+     *
+     * `next build` sets NODE_ENV=production even for a local build, so a machine
+     * with mock SMS configured would otherwise be unable to verify that the app
+     * compiles. This escape hatch exists purely for that, and MUST stay unset on
+     * the deployment platform — setting it in a production environment would
+     * permit shipping with mock SMS.
+     */
+    SKIP_ENV_VALIDATION: z.string().optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.NODE_ENV !== 'production') return
+    if (value.SKIP_ENV_VALIDATION === 'true') return
+
+    if (value.SMS_PROVIDER !== 'msg91') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SMS_PROVIDER'],
+        message: 'SMS_PROVIDER must be "msg91" in production. Mock SMS is a dev-only tool.',
+      })
+    }
+    if (!value.MSG91_AUTH_KEY) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MSG91_AUTH_KEY'],
+        message: 'MSG91_AUTH_KEY is required in production.',
+      })
+    }
+    if (!value.MSG91_AUTH_TEMPLATE_ID) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MSG91_AUTH_TEMPLATE_ID'],
+        message: 'MSG91_AUTH_TEMPLATE_ID is required in production.',
+      })
+    }
+    if (!value.MSG91_SMS_TEMPLATE_ID) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MSG91_SMS_TEMPLATE_ID'],
+        message: 'MSG91_SMS_TEMPLATE_ID is required in production.',
+      })
+    }
+  })
+
+const parsed = serverSchema.safeParse(process.env)
+
+if (!parsed.success) {
+  const detail = parsed.error.issues
+    .map((issue) => `  - ${issue.path.join('.') || '(root)'}: ${issue.message}`)
+    .join('\n')
+  throw new Error(`Invalid environment configuration:\n${detail}`)
+}
+
+export const env = parsed.data
+
+export const isProduction = env.NODE_ENV === 'production'
+
+/**
+ * Dev-only tooling (mock OTP lookup route, on-screen OTP panel) is gated on
+ * BOTH the NODE_ENV check and an explicit opt-in flag, so it cannot be enabled
+ * in production even by mistake.
+ */
+export const devToolsEnabled = !isProduction && env.DEV_TOOLS === 'true'
+
+export type Env = typeof env
