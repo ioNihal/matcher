@@ -26,19 +26,22 @@ const ARGON_OPTIONS = {
   parallelism: 1,
 } as const
 
-export async function hashPin(pin: string): Promise<string> {
-  return argonHash(pin, ARGON_OPTIONS)
+export async function hashPassword(password: string): Promise<string> {
+  return argonHash(password, ARGON_OPTIONS)
 }
 
-export async function verifyPin(pin: string, pinHash: string): Promise<boolean> {
+export async function verifyPassword(password: string, passwordHash: string): Promise<boolean> {
   try {
-    return await argonVerify(pinHash, pin, ARGON_OPTIONS)
+    return await argonVerify(passwordHash, password, ARGON_OPTIONS)
   } catch {
-    // A malformed hash must read as "wrong PIN", never as a server error that
+    // A malformed hash must read as "wrong password", never as a server error that
     // distinguishes it from a real account.
     return false
   }
 }
+
+export const hashPin = hashPassword
+export const verifyPin = verifyPassword
 
 export function isValidPinFormat(pin: string): boolean {
   return /^\d{4}$/.test(pin)

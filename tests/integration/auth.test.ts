@@ -2,10 +2,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { db } from '@/lib/db'
 import { requestOtp, verifyOtp, OtpError, type VerificationPurpose } from '@/lib/otp'
 import { authenticateWithPin, registerAccount, resetPin } from '@/lib/auth'
+import { authenticateAdmin } from '@/lib/admin-auth'
 import { createSession, revokeAllSessions } from '@/lib/session'
 import { ApiError } from '@/lib/api'
 import { AccountLockedError } from '@/lib/session'
-import { hashSessionToken } from '@/lib/crypto'
+import { hashPassword, hashSessionToken } from '@/lib/crypto'
 import { updateSetting } from '@/lib/settings'
 import { submitCrush } from '@/lib/matching'
 import { __setSmsProvider, type OtpDeliveryPurpose, type SmsProvider } from '@/lib/sms/provider'
@@ -280,7 +281,6 @@ describe('registration', () => {
     expect(user.ageVerifiedAt).not.toBeNull()
     expect(user.termsAcceptedAt).not.toBeNull()
     expect(user.privacyAcceptedAt).not.toBeNull()
-    expect(user.isAdmin).toBe(false)
   })
 
   it('rejects a registration number that is already taken', async () => {
@@ -534,6 +534,41 @@ describe('sign-in', () => {
   })
 })
 
+describe('admin sign-in', () => {
+  it('authenticates by email and password without a member account', async () => {
+    const email = 'ops@example.test'
+    const password = 'a-private-test-password'
+    const account = await db.adminAccount.create({
+      data: { email, passwordHash: await hashPassword(password) },
+      select: { id: true },
+    })
+
+    await expect(authenticateAdmin(' OPS@EXAMPLE.TEST ', password, null)).resolves.toEqual({
+      id: account.id,
+      email,
+    })
+    await expect(db.user.findUnique({ where: { phone: '+919000000099' } })).resolves.toBeNull()
+  })
+
+  it('uses a generic failure for an incorrect password or unknown email', async () => {
+    const password = 'a-private-test-password'
+    await db.adminAccount.create({
+      data: {
+        email: 'ops@example.test',
+        passwordHash: await hashPassword(password),
+      },
+    })
+
+    const wrongPassword = await authenticateAdmin('ops@example.test', 'different-test-password', null)
+      .catch((error: unknown) => error)
+    const unknownEmail = await authenticateAdmin('nobody@example.test', password, null)
+      .catch((error: unknown) => error)
+
+    expect(wrongPassword).toMatchObject({ status: 401, message: 'Incorrect email or password.' })
+    expect(unknownEmail).toMatchObject({ status: 401, message: 'Incorrect email or password.' })
+  })
+})
+
 describe('PIN reset', () => {
   it('replaces the PIN and revokes every existing session', async () => {
     const user = await createUser()
@@ -616,7 +651,6 @@ describe('account deletion', () => {
     expect(after.pinHash).toBe('deleted')
     expect(after.status).toBe('DELETED')
     expect(after.ageVerifiedAt).toBeNull()
-    expect(after.isAdmin).toBe(false)
 
     // The tombstone must be unique across deletions, and the row must still be
     // there for the audit trail.

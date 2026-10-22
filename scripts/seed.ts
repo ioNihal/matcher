@@ -1,10 +1,8 @@
 /**
  * Seeds a usable local environment.
  *
- * Idempotent: safe to run repeatedly. Creates the settings rows, an admin account
- * from BOOTSTRAP_ADMIN_PHONE/PIN if provided, and a handful of fake users with
- * crushes and a match or two so the dashboard and admin screens have something to
- * show.
+ * Idempotent: safe to run repeatedly. Creates the settings rows and a handful of
+ * fake users with crushes and a match or two so the dashboard has demo data.
  *
  *   npm run db:seed
  *
@@ -36,7 +34,7 @@ function fakePhone(index: number): string {
   return `+91900000${String(index).padStart(4, '0')}`
 }
 
-async function upsertUser(phone: string, pin: string, isAdmin = false): Promise<string> {
+async function upsertUser(phone: string, pin: string): Promise<string> {
   const normalized = normalizeIndianPhone(phone)
   const now = new Date()
   const pinHash = await hashPin(pin)
@@ -47,14 +45,13 @@ async function upsertUser(phone: string, pin: string, isAdmin = false): Promise<
       phone: normalized,
       phoneLast2: phoneLastTwo(normalized),
       pinHash,
-      isAdmin,
       ageVerifiedAt: now,
       termsAcceptedAt: now,
       privacyAcceptedAt: now,
     },
     // Deliberately does not update `pinHash`: re-seeding should not silently
     // change the password of an account someone is already using locally.
-    update: { isAdmin },
+    update: {},
     select: { id: true },
   })
 
@@ -68,15 +65,9 @@ async function main() {
 
   const report: Record<string, string | number> = {
     settings: 'seeded',
-    admin: 'skipped (set BOOTSTRAP_ADMIN_PHONE and BOOTSTRAP_ADMIN_PIN)',
     demoUsers: 0,
     crushes: 0,
     matches: 0,
-  }
-
-  if (process.env.BOOTSTRAP_ADMIN_PHONE && process.env.BOOTSTRAP_ADMIN_PIN) {
-    await upsertUser(process.env.BOOTSTRAP_ADMIN_PHONE, process.env.BOOTSTRAP_ADMIN_PIN, true)
-    report.admin = `${process.env.BOOTSTRAP_ADMIN_PHONE} (PIN ${process.env.BOOTSTRAP_ADMIN_PIN})`
   }
 
   const PIN = '1234'
@@ -132,8 +123,10 @@ async function main() {
   console.log('\nSeed complete\n-----------')
   for (const [key, value] of Object.entries(report)) {
     console.log(`${key.padEnd(10)} ${value}`)
-  }  console.log(`\nAll demo users use PIN ${PIN}.`)
-  console.log('Mock SMS is in the terminal and at GET /api/dev/sms\n')
+  }
+  console.log(`\nAll demo users use PIN ${PIN}.`)
+  console.log('Create operator accounts separately with `npm run admin:create`.')
+  console.log('Mock SMS is available in the admin dashboard when dev tools are enabled.\n')
 }
 
 main().catch((error) => {

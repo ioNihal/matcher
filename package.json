@@ -20,6 +20,7 @@
     "db:studio": "prisma studio",
     "db:reset": "prisma migrate reset --force && prisma db seed",
     "db:seed": "tsx --tsconfig scripts/tsconfig.json scripts/seed.ts",
+    "admin:create": "tsx --tsconfig scripts/tsconfig.json scripts/create-admin.ts",
     "db:test:prepare": "psql -d \"%TEST_DATABASE_URL%\" -f scripts/dev-reset.sql && prisma migrate deploy",
     "test": "vitest run",
     "test:unit": "vitest run tests/unit",

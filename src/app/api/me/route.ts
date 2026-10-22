@@ -16,7 +16,6 @@ export const GET = route(async () => {
       select: {
         phone: true,
         phoneLast2: true,
-        isAdmin: true,
         ageVerifiedAt: true,
         termsAcceptedAt: true,
         privacyAcceptedAt: true,
@@ -31,7 +30,6 @@ export const GET = route(async () => {
     // The user's own number, which they supplied. Never another person's.
     phone: row.phone,
     phoneLast2: row.phoneLast2,
-    isAdmin: row.isAdmin,
     memberSince: row.createdAt,
     consents: {
       age: row.ageVerifiedAt !== null,

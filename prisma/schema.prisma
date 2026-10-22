@@ -77,7 +77,6 @@ model User {
   /// argon2id hash. Never leaves the server.
   pinHash String @db.VarChar(255)
 
-  isAdmin Boolean @default(false)
   status UserStatus @default(ACTIVE)
 
   /// Brute-force protection for the 4-digit PIN.
@@ -279,6 +278,53 @@ model RateLimit {
   @@map("rate_limits")
 }
 
+model AdminAccount {
+  id String @id @default(uuid()) @db.Uuid
+
+  email String @unique @db.VarChar(254)
+  passwordHash String @db.VarChar(255)
+  active Boolean @default(true)
+  lastLoginAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sessions AdminSession[]
+  auditLogs AuditLog[]
+
+  @@map("admin_accounts")
+}
+
+model AdminSession {
+  id String @id @default(uuid()) @db.Uuid
+  adminId String @db.Uuid
+
+  tokenHash String @unique @db.VarChar(64)
+  userAgent String? @db.VarChar(300)
+  ipHash String? @db.VarChar(64)
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+
+  admin AdminAccount @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId])
+  @@index([expiresAt])
+  @@map("admin_sessions")
+}
+
+model MockSmsInboxMessage {
+  id String @id @default(uuid()) @db.Uuid
+
+  toMasked String @db.VarChar(32)
+  bodyEncrypted String @db.Text
+  kind String @db.VarChar(16)
+  purpose String @db.VarChar(24)
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("mock_sms_inbox")
+}
+
 model AppSetting {
   key String @id @db.VarChar(64)
   value Json
@@ -291,6 +337,7 @@ model AppSetting {
 model AuditLog {
   id String @id @default(uuid()) @db.Uuid
   actorId String? @db.Uuid
+  adminActorId String? @db.Uuid
 
   action String @db.VarChar(80)
   entity String? @db.VarChar(40)
@@ -301,9 +348,11 @@ model AuditLog {
   createdAt DateTime @default(now())
 
   actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  adminActor AdminAccount? @relation(fields: [adminActorId], references: [id], onDelete: SetNull)
 
   @@index([createdAt])
   @@index([actorId])
+  @@index([adminActorId])
   @@index([action])
   @@map("audit_logs")
 }

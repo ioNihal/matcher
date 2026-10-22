@@ -1,9 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Heart, ShieldAlert } from 'lucide-react'
+import { MessageSquareText, RefreshCw, ShieldAlert, Trash2 } from 'lucide-react'
 import { FormError } from '@/components/PhoneVerification'
 import { apiFetch, jsonBody, ApiRequestError } from '@/lib/client-api'
 
@@ -58,22 +57,15 @@ export default function AdminPage() {
   }, [loadStats])
 
   return (
-    <main className="min-h-dvh py-8">
+    // The shell header, nav and footer come from `admin/layout.tsx`, which also enforces
+    // the admin check server-side.
+    <main className="flex-1 py-8">
       <div className="mx-auto w-full max-w-6xl px-5">
-        <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-blush-400">
-              Operations
-            </p>
-            <h1 className="mt-1 text-3xl">Find My Crush admin</h1>
-          </div>
-          <Link
-            href="/dashboard"
-            className="flex items-center gap-2 text-sm text-mist underline underline-offset-4 hover:text-cream"
-          >
-            <Heart className="size-4 fill-blush-500 text-blush-500" aria-hidden="true" />
-            Back to dashboard
-          </Link>
+        <header className="mb-6">
+          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-blush-400">
+            Operations
+          </p>
+          <h1 className="mt-1 text-3xl">Find My Crush admin</h1>
         </header>
 
         <div className="mb-6 flex items-start gap-3 rounded-xl border border-blush-500/30 bg-blush-600/10 p-4 text-sm text-mist">
@@ -144,7 +136,6 @@ interface AdminUser {
   id: string
   phoneDisplay: string
   status: string
-  isAdmin: boolean
   failedLogins: number
   lockedUntil: string | null
   createdAt: string
@@ -255,7 +246,7 @@ function Users() {
                 </td>
                 <td className="py-2.5">
                   <button
-                    disabled={busyId === user.id || user.isAdmin}
+                    disabled={busyId === user.id}
                     onClick={() => void act(user.id, user.status === 'BLOCKED' ? 'unblock' : 'block')}
                     className="rounded-lg border border-violet-400/25 px-3 py-1.5 text-xs disabled:opacity-40"
                   >
@@ -331,8 +322,8 @@ function Matches() {
   const [rows, setRows] = useState<
     Array<{
       id: string
-      lowPhone: string
-      highPhone: string
+      lowUserPhone: string
+      highUserPhone: string
       createdAt: string
       notificationsQueued: number
     }>
@@ -358,8 +349,8 @@ function Matches() {
         <tbody>
           {rows.map((row) => (
             <tr key={row.id} className="border-t border-violet-400/10">
-              <td className="py-2.5 pr-4 font-mono">{row.lowPhone}</td>
-              <td className="py-2.5 pr-4 font-mono">{row.highPhone}</td>
+              <td className="py-2.5 pr-4 font-mono">{row.lowUserPhone}</td>
+              <td className="py-2.5 pr-4 font-mono">{row.highUserPhone}</td>
               <td className="py-2.5 pr-4 text-mist">
                 {new Date(row.createdAt).toLocaleString('en-IN')}
               </td>
@@ -404,6 +395,8 @@ function SmsLog() {
 
   return (
     <section>
+      <MockSmsInbox />
+
       <select
         value={status}
         onChange={(event) => setStatus(event.target.value)}
@@ -449,6 +442,126 @@ function SmsLog() {
           </tbody>
         </table>
       </div>
+    </section>
+  )
+}
+
+interface MockSmsMessage {
+  id: string
+  at: string
+  toMasked: string
+  body: string
+  kind: 'OTP' | 'MATCH'
+  purpose: string
+}
+
+function MockSmsInbox() {
+  const [enabled, setEnabled] = useState(false)
+  const [messages, setMessages] = useState<MockSmsMessage[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const load = useCallback(async () => {
+    try {
+      const result = await apiFetch<{ enabled: boolean; messages: MockSmsMessage[] }>(
+        '/api/admin/mock-sms',
+      )
+      setEnabled(result.enabled)
+      setMessages(result.messages)
+      setError(null)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not load the mock inbox.')
+    }
+  }, [])
+
+  useEffect(() => {
+    void load()
+    const interval = window.setInterval(() => void load(), 8000)
+    return () => window.clearInterval(interval)
+  }, [load])
+
+  async function clear() {
+    setBusy(true)
+    setError(null)
+    try {
+      await apiFetch('/api/admin/mock-sms', { method: 'DELETE', ...jsonBody({}) })
+      await load()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not clear the mock inbox.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!enabled && !error) return null
+
+  return (
+    <section className="mb-8 border-y border-violet-400/20 py-5" aria-label="Mock SMS inbox">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <span className="flex size-10 items-center justify-center border border-lime-300/30 bg-lime-300/10 text-lime-200">
+            <MessageSquareText className="size-5" aria-hidden="true" />
+          </span>
+          <div>
+            <h2 className="font-display text-xl">Preview SMS inbox</h2>
+            <p className="text-xs text-mist">Mock messages only · refreshes every 8 seconds</p>
+          </div>
+        </div>
+        {enabled ? (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void load()}
+              className="btn-ghost size-10 justify-center p-0"
+              title="Refresh mock SMS"
+              aria-label="Refresh mock SMS"
+            >
+              <RefreshCw className="size-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => void clear()}
+              disabled={busy || messages.length === 0}
+              className="btn-ghost size-10 justify-center p-0 text-blush-300 disabled:opacity-40"
+              title="Clear mock SMS"
+              aria-label="Clear mock SMS"
+            >
+              <Trash2 className="size-4" aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
+      </div>
+
+      {error ? <div className="mt-4"><FormError message={error} /></div> : null}
+
+      {enabled && messages.length === 0 ? (
+        <p className="mt-5 border border-dashed border-violet-400/25 px-4 py-6 text-center text-sm text-mist">
+          No mock messages yet.
+        </p>
+      ) : null}
+
+      {enabled && messages.length > 0 ? (
+        <ol className="mt-4 divide-y divide-violet-400/10 border-y border-violet-400/10">
+          {messages.map((message) => (
+            <li key={message.id} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                  <span className="font-mono text-cream">{message.toMasked}</span>
+                  <span className="uppercase tracking-wider text-lime-200">
+                    {message.kind === 'OTP' ? `Verification · ${message.purpose}` : 'Match notice'}
+                  </span>
+                </div>
+                <p className="mt-2 max-w-2xl border-l-2 border-lime-300/50 bg-plum-900/70 px-4 py-3 text-sm leading-relaxed text-cream">
+                  {message.body}
+                </p>
+              </div>
+              <time className="shrink-0 text-xs tabular-nums text-mist/70 sm:pt-1">
+                {new Date(message.at).toLocaleString('en-IN')}
+              </time>
+            </li>
+          ))}
+        </ol>
+      ) : null}
     </section>
   )
 }

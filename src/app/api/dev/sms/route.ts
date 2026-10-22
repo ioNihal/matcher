@@ -1,6 +1,8 @@
 import { ApiError, jsonOk, route } from '@/lib/api'
 import { devToolsEnabled } from '@/lib/env'
 import { clearMockSms, readMockSms } from '@/lib/sms/mock-inbox'
+import { requireAdmin } from '@/lib/admin-session'
+import { beginMutation } from '@/lib/http'
 
 export const runtime = 'nodejs'
 
@@ -15,13 +17,16 @@ export const runtime = 'nodejs'
  * ever weakened, this route would still refuse to hand out verification codes.
  */
 export const GET = route(async () => {
+  await requireAdmin()
   assertDevTools()
-  return jsonOk({ messages: readMockSms(25) })
+  return jsonOk({ messages: await readMockSms(25) })
 })
 
 export const DELETE = route(async () => {
+  await beginMutation()
+  await requireAdmin()
   assertDevTools()
-  clearMockSms()
+  await clearMockSms()
   return jsonOk({ ok: true })
 })
 

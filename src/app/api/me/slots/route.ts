@@ -1,10 +1,34 @@
 import { jsonOk, parseJson, route } from '@/lib/api'
 import { requireUser } from '@/lib/session'
-import { submitCrush } from '@/lib/matching'
+import { submitCrush, getSlots } from '@/lib/matching'
 import { submitCrushSchema } from '@/lib/schemas'
 import { beginMutation } from '@/lib/http'
+import { getNumericSetting } from '@/lib/settings'
 
 export const runtime = 'nodejs'
+
+/**
+ * The caller's own slots.
+ *
+ * Deliberately returns no phone number, in any direction: `getSlots` filters by the
+ * session's own user id and its view type has no phone field at all, so there is
+ * nothing here that could reveal who a slot points at — or that it points anywhere.
+ * Matches are the only place a second person's number appears.
+ *
+ * `maxSlots` and `cooldownDays` travel with the slots because the client needs them to
+ * render the grid and the "ready in N days" copy without a second request.
+ */
+export const GET = route(async () => {
+  const user = await requireUser()
+
+  const [slots, maxSlots, cooldownDays] = await Promise.all([
+    getSlots(user.id),
+    getNumericSetting('maxSlots'),
+    getNumericSetting('cooldownDays'),
+  ])
+
+  return jsonOk({ slots, maxSlots, cooldownDays })
+})
 
 /**
  * Submits a crush into a slot.

@@ -59,8 +59,8 @@ npm run dev
 ```
 
 `db:seed` creates six demo users with PIN `1234` (numbers in the `+9190000000xx` range),
-two reciprocal matches, one one-sided crush, and an admin account from
-`BOOTSTRAP_ADMIN_PHONE` / `BOOTSTRAP_ADMIN_PIN`.
+two reciprocal matches, and one one-sided crush. Administrator accounts use separate
+email/password credentials and are created with `npm run admin:create`.
 
 To rebuild the database from nothing, including the seed:
 
@@ -80,7 +80,7 @@ npm run db:reset
 | `npm run dev`             | Development server                                              |
 | `npm run build`           | Production build                                                |
 | `npm run check`           | `typecheck` + `lint` + `test`                                   |
-| `npm run test`            | Full suite (101 tests) against `TEST_DATABASE_URL`              |
+| `npm run test`            | Full suite (123 tests) against `TEST_DATABASE_URL`              |
 | `npm run test:unit`       | Pure logic, no database                                         |
 | `npm run test:integration`| Database-backed suites                                          |
 | `npm run simulate`        | End-to-end matching rehearsal against the real database         |
@@ -89,6 +89,7 @@ npm run db:reset
 | `npm run db:deploy`       | Apply migrations (production)                                    |
 | `npm run db:reset`        | Drop, re-migrate, re-seed                                       |
 | `npm run db:seed`         | Demo data                                                       |
+| `npm run admin:create`    | Create a separate admin login                                    |
 | `npm run db:studio`       | Prisma Studio                                                   |
 
 ### Running scripts
@@ -111,13 +112,18 @@ See `.env.example` for the annotated list. The ones that matter most:
   connection, so this must be **unpooled**.
 - **`TEST_DATABASE_URL`** — a *separate* database. The suite truncates tables on every run,
   so this must never point at the primary database.
-- **`SESSION_SECRET`** — 64+ random hex chars. Rotating it invalidates every session and
-  every live OTP.
+- **`SESSION_SECRET`** — 64+ random hex chars. Rotating it invalidates every session.
+- **`OTP_PEPPER`** — 64+ random hex chars. Used for OTP hashes and verification proofs;
+  rotating it invalidates live OTPs and unexpired verification proofs.
 - **`CRON_SECRET`** — required in the `x-cron-secret` header of the `/api/cron/*` routes.
 - **`SMS_PROVIDER`** — `mock` in development, `msg91` in production. Production refuses to
   start on `mock`.
-- **`DEV_TOOLS`** — exposes `/api/dev/sms` and the on-screen OTP panel. Hard-disabled when
-  `NODE_ENV === "production"` regardless of this value.
+- **`DEV_TOOLS`** — exposes mock SMS to the admin dashboard in development. Vercel Preview
+  requires `PREVIEW_MOCK_SMS=true` and a unique `PREVIEW_MOCK_SMS_KEY` (32+ characters).
+  Mock SMS is disabled in Production.
+- **`ADMIN_EMAIL` / `ADMIN_PASSWORD`** — credentials consumed by `npm run admin:create`.
+  Passwords are Argon2id-hashed. For production provisioning, also set
+  `ADMIN_PROVISION_CONFIRM=CREATE_ADMIN`; never commit these values.
 - **`SKIP_ENV_VALIDATION`** — skips env validation so a production build can run on a
   laptop. **Never set this in production**; it exists only for local builds.
 
@@ -182,7 +188,7 @@ POST /api/auth/pin-reset       set a new PIN from a valid proof
 
 ### Me
 ```
-GET    /api/me                 profile, slots, matches, sessions
+GET    /api/me                 profile, consents, active sessions
 GET    /api/me/slots           slots
 POST   /api/me/slots           submit a crush into a free slot
 GET    /api/me/matches         matches
@@ -216,7 +222,7 @@ whole point of this service, and a mocked database would happily agree to things
 does not.
 
 ```bash
-npm test                 # 101 tests
+npm test                 # 123 tests
 npm run test:integration # matching, auth, sms queue
 ```
 
@@ -228,12 +234,19 @@ and cleans up after itself.
 
 ## Deployment
 
-Targets Vercel with a managed Postgres.
+Targets Vercel with a managed Postgres. Admin accounts sign in at `/admin/login` with
+email/password and use a separate, 12-hour admin session. Member phone/PIN sessions do not
+grant administrator access.
 
-1. Set `DATABASE_URL` (pooled), `DIRECT_URL` (direct), `SESSION_SECRET`, `CRON_SECRET`,
-   `APP_URL`, and the MSG91 credentials.
+1. Set `DATABASE_URL` (pooled), `DIRECT_URL` (direct), `SESSION_SECRET`, `OTP_PEPPER`,
+  `CRON_SECRET`, `APP_URL`, and the MSG91 credentials. Do not set
+  `SKIP_ENV_VALIDATION` in Production.
 2. Run `npm run db:deploy` against `DIRECT_URL` from a machine that can reach it.
-3. `vercel.json` defines the two cron schedules.
+3. Create the admin account against the production database using `npm run admin:create`
+  and `ADMIN_PROVISION_CONFIRM=CREATE_ADMIN`.
+4. For a separate friends-only Preview deployment, set `SMS_PROVIDER=mock` and
+  `PREVIEW_MOCK_SMS=true`; use an isolated Preview database and synthetic data.
+5. `vercel.json` defines the two cron schedules.
 
 Runtime `DATABASE_URL` must be pooled; migrations must use the direct URL.
 
@@ -253,17 +266,47 @@ scripts/
 src/
   app/
     api/                 route handlers
-    admin/               operator dashboard
-    dashboard/           user slots + matches
-    register/ login/ forgot-pin/ settings/
-    privacy/ terms/      legal pages
+    (public)/            unauthenticated tier: landing, legal
+      (auth)/            signed-out only — a valid session is redirected to /dashboard
+    (app)/               member tier: dashboard, settings
+    admin/               operator dashboard (+ its own layout)
     proxy.ts             cookie-presence redirect (UX only, not the security boundary)
   components/            UI primitives
+    SiteHeader.tsx AppHeader.tsx SiteFooter.tsx Wordmark.tsx   shared chrome
   lib/
     matching.ts          the engine
     otp.ts crypto.ts auth.ts session.ts account.ts
     sms/                 provider + queue
   generated/prisma/      generated client (gitignored)
 tests/
-  unit/ integration/     101 tests
+  unit/ integration/     123 tests
+  unit/api-contract.test.ts   every apiFetch call site vs the methods its route exports
 ```
+
+### Route tiers
+
+URLs are split with route groups, so grouping costs nothing in the address bar:
+
+| Tier   | Paths                                    | Enforced by                                     |
+| ------ | ---------------------------------------- | ----------------------------------------------- |
+| public | `/`, `/terms`, `/privacy`                | nothing                                         |
+| signed-out only | `/login`, `/register`, `/forgot-pin` | `(public)/(auth)/layout.tsx` — verified session   |
+| member | `/dashboard`, `/settings`                | `(app)/layout.tsx` — verified session            |
+| operator | `/admin`                               | `admin/layout.tsx` — verified session + `isAdmin` |
+
+`proxy.ts` is a *user-experience* layer, not a security control: it counts the cookie and
+redirects to `/login` when one is missing, which saves an anonymous visitor from
+downloading a shell that would bounce them immediately. It never inspects the cookie
+value. Every real check is server-side and database-verified, and every `/api/admin/*`
+handler re-checks with `requireAdmin()`.
+
+That distinction is why the signed-out pages are guarded by a layout instead of the proxy.
+A cookie can be stale or forged, and cookie writes are not permitted from a layout, so a
+presence-based reverse redirect would ping-pong a visitor between `/login` and
+`/dashboard` indefinitely. Verifying first means such a visitor simply sees the sign-in
+form.
+
+`api-contract.test.ts` closes a related blind spot: route handlers are exported as bare
+constants and clients call them by string path, so a missing method (`apiFetch('/api/me/slots')`
+against a route exporting only `POST`) is invisible to the type checker and arrives as a
+`405`. It parses both sides and asserts every call site's method exists.

@@ -60,6 +60,14 @@ export async function assertSameOrigin(): Promise<void> {
     /* APP_URL is validated at startup; this branch is unreachable. */
   }
 
+  if (env.VERCEL_ENV === 'preview' && env.VERCEL_URL) {
+    try {
+      allowed.add(new URL(`https://${env.VERCEL_URL}`).origin)
+    } catch {
+      // Ignore an invalid platform host rather than weakening the origin check.
+    }
+  }
+
   if (!allowed.has(origin)) {
     throw new OriginNotAllowedError()
   }

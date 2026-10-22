@@ -1,9 +1,8 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import Link from 'next/link'
+import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Heart, Lock, Sparkles, Clock, LogOut, Plus } from 'lucide-react'
+import { Heart, Lock, Sparkles, Clock, Plus } from 'lucide-react'
 import { DigitInput } from '@/components/DigitInput'
 import { FormError } from '@/components/PhoneVerification'
 import { apiFetch, jsonBody, ApiRequestError } from '@/lib/client-api'
@@ -30,7 +29,6 @@ interface DashboardData {
   cooldownDays: number
   matches: Match[]
   phoneLast2: string
-  isAdmin: boolean
 }
 
 export default function DashboardPage() {
@@ -41,13 +39,13 @@ export default function DashboardPage() {
 
   const load = useCallback(async () => {
     try {
-      // Two endpoints because they answer different questions and have different
+// Two endpoints because they answer different questions and have different
       // privacy shapes: slots are entirely private, matches are the only place a
       // second person's number appears.
       const [slotsRes, matchesRes, meRes] = await Promise.all([
-        apiFetch<Omit<DashboardData, 'matches' | 'phoneLast2' | 'isAdmin'>>('/api/me/slots'),
+        apiFetch<Omit<DashboardData, 'matches' | 'phoneLast2'>>('/api/me/slots'),
         apiFetch<{ matches: Match[] }>('/api/me/matches'),
-        apiFetch<{ phoneLast2: string; isAdmin: boolean }>('/api/me'),
+        apiFetch<{ phoneLast2: string }>('/api/me'),
       ])
       setData({ ...slotsRes, ...matchesRes, ...meRes })
     } catch (cause) {
@@ -63,11 +61,6 @@ export default function DashboardPage() {
     void load()
   }, [load])
 
-  async function signOut() {
-    await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => undefined)
-    router.replace('/login')
-    router.refresh()
-  }
 
   if (error) {
     return (
@@ -93,32 +86,13 @@ export default function DashboardPage() {
 
   return (
     <Shell>
-      <header className="mb-8 flex items-start justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-blush-400">
-            Your slots
-          </p>
-          <h1 className="mt-1.5 text-3xl">
-            Ending <span className="text-mist">••{data.phoneLast2}</span>
-          </h1>
-        </div>
-        <div className="flex gap-2">
-          {data.isAdmin ? (
-            <Link
-              href="/admin"
-              className="rounded-lg border border-violet-400/25 px-3 py-2 text-sm text-mist hover:text-cream"
-            >
-              Admin
-            </Link>
-          ) : null}
-          <button
-            onClick={() => void signOut()}
-            aria-label="Sign out"
-            className="rounded-lg border border-violet-400/25 p-2 text-mist hover:text-cream"
-          >
-            <LogOut className="size-4" aria-hidden="true" />
-          </button>
-        </div>
+      <header className="mb-8">
+        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-blush-400">
+          Your slots
+        </p>
+        <h1 className="mt-1.5 text-3xl">
+          Ending <span className="text-mist">••{data.phoneLast2}</span>
+        </h1>
       </header>
 
       {data.matches.length > 0 ? <Matches matches={data.matches} /> : null}
@@ -259,22 +233,23 @@ function Countdown({ target }: { target: string }) {
   const remaining = new Date(target).getTime() - now
   if (remaining <= 0) return <p className="text-xs text-lime-300">Free now</p>
 
-  const days = Math.floor(remaining / 86_400_000)
+const days = Math.floor(remaining / 86_400_000)
   const hours = Math.floor((remaining % 86_400_000) / 3_600_000)
   const minutes = Math.floor((remaining % 3_600_000) / 60_000)
 
-  const parts = useMemo(() => {
-    const out: string[] = []
-    if (days > 0) out.push(`${days}d`)
-    if (hours > 0 || days > 0) out.push(`${hours}h`)
-    out.push(`${minutes}m`)
-    return out.join(' ')
-  }, [days, hours, minutes])
+  // Built inline rather than memoised. This sits after the `remaining <= 0` bail-out
+  // above, so a hook here would change the hook count for that render and React would
+  // throw "Rendered fewer hooks than expected" the moment a cooldown reached zero —
+  // exactly the render the user was waiting for. The join is cheap enough not to cache.
+  const parts: string[] = []
+  if (days > 0) parts.push(`${days}d`)
+  if (hours > 0 || days > 0) parts.push(`${hours}h`)
+  parts.push(`${minutes}m`)
 
   return (
     <p className="text-xs text-mist">
       <Clock className="mr-1 inline size-3" aria-hidden="true" />
-      Unlocks in {parts}
+      Unlocks in {parts.join(' ')}
     </p>
   )
 }
@@ -387,7 +362,7 @@ function AddCrushDialog({
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
-  return <main className="shell min-h-dvh py-8">{children}</main>
+  return <main className="shell flex-1 py-8">{children}</main>
 }
 
 function Skeleton() {

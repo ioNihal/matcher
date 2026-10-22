@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { ApiError, jsonOk, parseJson, route } from '@/lib/api'
-import { requireAdmin } from '@/lib/session'
+import { requireAdmin } from '@/lib/admin-session'
 import { getSettings, updateSetting, SETTING_BOUNDS, SETTING_KEYS, type SettingKey } from '@/lib/settings'
 import { recordAudit } from '@/lib/audit'
 import { beginMutation } from '@/lib/http'
@@ -50,7 +50,8 @@ export const PATCH = route(async (request: Request) => {
   )
 
   await recordAudit({
-    actorId: admin.id,
+    actorId: null,
+    adminActorId: admin.id,
     action: 'settings.updated',
     entity: 'settings',
     entityId: changed.join(','),

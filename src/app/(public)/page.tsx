@@ -1,4 +1,5 @@
-import { Heart, ShieldCheck, EyeOff, Hourglass } from 'lucide-react'
+import Link from 'next/link'
+import { ShieldCheck, EyeOff, Hourglass } from 'lucide-react'
 import { AgeGateOverlay } from '@/components/AgeGateOverlay'
 
 /**
@@ -11,12 +12,12 @@ import { AgeGateOverlay } from '@/components/AgeGateOverlay'
  */
 export default function LandingPage() {
   return (
-    <main className="relative min-h-dvh overflow-hidden">
+// Height comes from the layout's flex column. `min-h-dvh` here would add a full
+    // viewport on top of the header and footer, forcing a scrollbar on every visit.
+    <main className="relative overflow-hidden">
       <Backdrop />
 
       <div className="relative">
-        <Header />
-
         <section className="shell pt-10 pb-16">
           <p className="text-xs font-semibold uppercase tracking-[0.28em] text-blush-400">
             Mutual, not speculative
@@ -34,18 +35,18 @@ export default function LandingPage() {
           </p>
 
           <div className="mt-9 flex flex-col gap-3 sm:flex-row">
-            <a
+<Link
               href="/register"
-              className="inline-flex min-h-13 items-center justify-center rounded-xl bg-violet-500 px-7 font-semibold transition hover:bg-violet-400"
+              className="btn-primary min-h-13 px-7"
             >
               Create your slots
-            </a>
-            <a
+            </Link>
+            <Link
               href="/login"
-              className="inline-flex min-h-13 items-center justify-center rounded-xl border border-violet-400/25 px-7 font-semibold text-mist transition hover:text-cream"
+              className="btn-ghost min-h-13 px-7"
             >
               I already have an account
-            </a>
+            </Link>
           </div>
 
           <p className="mt-5 text-xs text-mist/70">
@@ -55,7 +56,6 @@ export default function LandingPage() {
 
         <HowItWorks />
         <Privacy />
-        <Footer />
       </div>
 
       <AgeGateOverlay />
@@ -87,19 +87,6 @@ function Backdrop() {
   )
 }
 
-function Header() {
-  return (
-    <header className="shell flex items-center justify-between py-6">
-      <span className="flex items-center gap-2 font-display text-lg">
-        <Heart className="size-5 fill-blush-500 text-blush-500" aria-hidden="true" />
-        Find My Crush
-      </span>
-      <a href="/privacy" className="text-sm text-mist underline underline-offset-4 hover:text-cream">
-        Privacy
-      </a>
-    </header>
-  )
-}
 
 /**
  * The mechanism, shown as a concrete exchange rather than an abstract feature list.
@@ -196,36 +183,16 @@ function Privacy() {
 
       <p className="mt-6 text-sm text-mist/80">
         The fine print is in the{' '}
-        <a href="/privacy" className="text-cream underline underline-offset-4">
+        <Link href="/privacy" className="text-cream underline underline-offset-4">
           Privacy Policy
-        </a>{' '}
+        </Link>{' '}
         and{' '}
-        <a href="/terms" className="text-cream underline underline-offset-4">
+        <Link href="/terms" className="text-cream underline underline-offset-4">
           Terms
-        </a>
+        </Link>
         . Both are written to be read.
       </p>
     </section>
   )
 }
 
-function Footer() {
-  return (
-    <footer className="border-t border-violet-400/10 py-10">
-      <div className="shell flex flex-col gap-4 text-sm text-mist sm:flex-row sm:items-center sm:justify-between">
-        <span>© {new Date().getFullYear()} Find My Crush</span>
-        <nav className="flex gap-5">
-          <a href="/terms" className="underline underline-offset-4 hover:text-cream">
-            Terms
-          </a>
-          <a href="/privacy" className="underline underline-offset-4 hover:text-cream">
-            Privacy
-          </a>
-          <a href="/login" className="underline underline-offset-4 hover:text-cream">
-            Sign in
-          </a>
-        </nav>
-      </div>
-    </footer>
-  )
-}

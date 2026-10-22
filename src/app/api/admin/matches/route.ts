@@ -1,5 +1,5 @@
 import { jsonOk, route } from '@/lib/api'
-import { requireAdmin } from '@/lib/session'
+import { requireAdmin } from '@/lib/admin-session'
 import { listMatches } from '@/lib/admin'
 import { formatPhoneForDisplay } from '@/lib/phone'
 
@@ -18,10 +18,16 @@ export const GET = route(async (request: Request) => {
     matches: rows.map((row) => ({
       id: row.id,
       createdAt: row.createdAt,
-      // Canonical ordering, so "who is low and who is high" never depends on which
-      // user happened to submit first.
-      lowPhone: formatPhoneForDisplay(row.crushLow.targetPhone),
-      highPhone: formatPhoneForDisplay(row.crushHigh.targetPhone),
+      // Keyed by the *owner* of the crush row, not by whose number appears in it.
+      // `crushLow` is always the crush created by `userLow`, so `crushLow.targetPhone`
+      // is userHigh's number — reading those two fields as "the low/high user's own
+      // number" silently transposes the pair. Selecting the user rows states ownership
+      // directly, and is what the column headers actually claim.
+      //
+      // Canonical ordering still applies: low/high is decided by uuid comparison, so
+      // this does not depend on which user happened to submit first.
+      lowUserPhone: formatPhoneForDisplay(row.userLow.phone),
+      highUserPhone: formatPhoneForDisplay(row.userHigh.phone),
       notificationsQueued: row._count.smsMessages,
     })),
     total,

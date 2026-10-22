@@ -85,7 +85,6 @@ export async function listUsers(input: {
         phone: true,
         phoneLast2: true,
         status: true,
-        isAdmin: true,
         failedLogins: true,
         lockedUntil: true,
         createdAt: true,

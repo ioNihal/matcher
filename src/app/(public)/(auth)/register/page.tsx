@@ -3,7 +3,6 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Heart } from 'lucide-react'
 import { PhoneVerification, FormError, Submit } from '@/components/PhoneVerification'
 import { PinInput } from '@/components/CodeInputs'
 import { apiFetch, jsonBody } from '@/lib/client-api'
@@ -59,12 +58,7 @@ export default function RegisterPage() {
   }
 
   return (
-    <main className="shell flex min-h-dvh flex-col justify-center py-10">
-      <Link href="/" className="mb-8 flex items-center gap-2 font-display text-lg">
-        <Heart className="size-5 fill-blush-500 text-blush-500" aria-hidden="true" />
-        Find My Crush
-      </Link>
-
+    <main className="shell flex flex-1 flex-col justify-center py-10">
       <h1 className="text-4xl">Create your account</h1>
       <p className="mt-2 text-sm text-mist">
         Your number is your identity. There is no name, photo or profile attached to it.

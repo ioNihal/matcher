@@ -31,10 +31,9 @@ export interface SmsProvider {
 // ---------------------------------------------------------------------------
 // Mock
 //
-// Development only. `env.ts` refuses to boot with SMS_PROVIDER=mock when
-// NODE_ENV=production, so this cannot reach users even by misconfiguration.
-// Records everything into an in-memory inbox that the dev-only inbox route
-// reads, which is what makes local testing of the full flow practical.
+// Local development and explicitly opted-in Vercel Preview only. Production
+// rejects the mock provider. The admin inbox stores preview message bodies
+// encrypted so serverless instances can share them without plaintext at rest.
 // ---------------------------------------------------------------------------
 
 class MockSmsProvider implements SmsProvider {
@@ -43,7 +42,7 @@ class MockSmsProvider implements SmsProvider {
   async sendOtp(input: { to: string; code: string; purpose: OtpDeliveryPurpose }) {
     const minutes = Math.round(Number(process.env.OTP_TTL_SECONDS ?? 300) / 60)
     const body = otpBody(input.code, Math.max(1, minutes))
-    recordMockSms({ to: input.to, body, kind: 'OTP', purpose: input.purpose })
+    await recordMockSms({ to: input.to, body, kind: 'OTP', purpose: input.purpose })
 
     logger.info('[mock SMS] OTP', { to: maskPhone(input.to), purpose: input.purpose })
 
@@ -52,7 +51,7 @@ class MockSmsProvider implements SmsProvider {
 
   async sendMatchNotification(input: { to: string }) {
     const body = `You got a match on Find My Crush! Check your dashboard at findmycrush.in`
-    recordMockSms({ to: input.to, body, kind: 'MATCH', purpose: 'MATCH' })
+    await recordMockSms({ to: input.to, body, kind: 'MATCH', purpose: 'MATCH' })
     logger.info('[mock SMS] match notification queued', { to: maskPhone(input.to) })
     return {
       providerMessageId: `mock-match-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,

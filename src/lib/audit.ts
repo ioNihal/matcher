@@ -5,6 +5,7 @@ import type { Prisma } from '@/generated/prisma/client'
 
 export interface AuditEntry {
   actorId: string | null
+  adminActorId?: string | null
   action: string
   entity?: string
   entityId?: string
@@ -31,6 +32,7 @@ export async function recordAudit(entry: AuditEntry): Promise<void> {
     await db.auditLog.create({
       data: {
         actorId: entry.actorId,
+        adminActorId: entry.adminActorId ?? null,
         action: entry.action,
         entity: entry.entity ?? null,
         entityId: entry.entityId ?? null,

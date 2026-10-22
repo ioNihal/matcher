@@ -2,20 +2,35 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { Heart } from 'lucide-react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { DigitInput } from '@/components/DigitInput'
 import { PinInput } from '@/components/CodeInputs'
 import { FormError, Submit } from '@/components/PhoneVerification'
 import { apiFetch, jsonBody, ApiRequestError } from '@/lib/client-api'
 
+/**
+ * Where we are willing to send someone after they sign in.
+ *
+ * `proxy.ts` puts the originally requested page in `?next=`, but that value came from a
+ * URL, so it is attacker-controllable and cannot be passed to `router.replace()`
+ * unchecked — `?next=https://evil.example` would turn a successful sign-in into a
+ * convincing redirect off-site. Rather than reason about path syntax, the allowlist is
+ * exhaustive: these are the only member pages that exist.
+ */
+const POST_SIGN_IN_PATHS = ['/dashboard', '/settings'] as const
+
 export default function LoginPage() {
   const router = useRouter()
+  const searchParams = useSearchParams()
   const [phone, setPhone] = useState('')
   const [pin, setPin] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [lockedUntil, setLockedUntil] = useState<string | null>(null)
+
+  const next = searchParams.get('next')
+  const destination =
+    next && (POST_SIGN_IN_PATHS as readonly string[]).includes(next) ? next : '/dashboard'
 
   async function signIn(event: React.FormEvent) {
     event.preventDefault()
@@ -25,7 +40,7 @@ export default function LoginPage() {
 
     try {
       await apiFetch('/api/auth/login', { method: 'POST', ...jsonBody({ phone, pin }) })
-      router.replace('/dashboard')
+      router.replace(destination)
       router.refresh()
     } catch (cause) {
       if (cause instanceof ApiRequestError && cause.code === 'ACCOUNT_LOCKED') {
@@ -39,12 +54,7 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="shell flex min-h-dvh flex-col justify-center py-10">
-      <Link href="/" className="mb-8 flex items-center gap-2 font-display text-lg">
-        <Heart className="size-5 fill-blush-500 text-blush-500" aria-hidden="true" />
-        Find My Crush
-      </Link>
-
+    <main className="shell flex flex-1 flex-col justify-center py-10">
       <h1 className="text-4xl">Welcome back</h1>
 
       <form className="card mt-8 space-y-5 p-6" onSubmit={signIn}>

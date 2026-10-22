@@ -13,7 +13,6 @@ const TOUCH_INTERVAL_MS = 15 * 60 * 1000
 export interface AuthenticatedUser {
   id: string
   phone: string
-  isAdmin: boolean
   sessionId: string
 }
 
@@ -118,7 +117,7 @@ export async function getAuthenticatedUser(): Promise<AuthenticatedUser | null> 
 
   const session = await db.session.findUnique({
     where: { tokenHash: hashSessionToken(token) },
-    include: { user: { select: { id: true, phone: true, isAdmin: true, status: true } } },
+    include: { user: { select: { id: true, phone: true, status: true } } },
   })
 
   if (!session || session.revokedAt || session.expiresAt.getTime() <= Date.now()) return null
@@ -143,7 +142,6 @@ export async function getAuthenticatedUser(): Promise<AuthenticatedUser | null> 
   return {
     id: session.user.id,
     phone: session.user.phone,
-    isAdmin: session.user.isAdmin,
     sessionId: session.id,
   }
 }
@@ -151,12 +149,6 @@ export async function getAuthenticatedUser(): Promise<AuthenticatedUser | null> 
 export async function requireUser(): Promise<AuthenticatedUser> {
   const user = await getAuthenticatedUser()
   if (!user) throw new NotAuthenticatedError()
-  return user
-}
-
-export async function requireAdmin(): Promise<AuthenticatedUser> {
-  const user = await requireUser()
-  if (!user.isAdmin) throw new NotAuthenticatedError('Administrator access required')
   return user
 }
 

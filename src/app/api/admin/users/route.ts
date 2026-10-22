@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { ApiError, jsonOk, parseJson, route } from '@/lib/api'
-import { requireAdmin } from '@/lib/session'
+import { requireAdmin } from '@/lib/admin-session'
 import { listUsers } from '@/lib/admin'
 import { recordAudit } from '@/lib/audit'
 import { beginMutation } from '@/lib/http'
@@ -51,18 +51,8 @@ export const PATCH = route(async (request: Request) => {
   const admin = await requireAdmin()
   const { userId, action, confirm } = await parseJson(request, adminActionSchema)
 
-  const target = await db.user.findUnique({
-    where: { id: userId },
-    select: { id: true, isAdmin: true, status: true },
-  })
+  const target = await db.user.findUnique({ where: { id: userId }, select: { id: true } })
   if (!target) throw ApiError.notFound('No such user')
-
-  if (target.id === admin.id) {
-    throw ApiError.badRequest('You cannot change your own account status')
-  }
-  if (target.isAdmin) {
-    throw ApiError.forbidden('Another administrator account cannot be modified here')
-  }
 
   if (action === 'block') {
     const user = await db.user.update({
@@ -77,7 +67,7 @@ export const PATCH = route(async (request: Request) => {
       data: { revokedAt: new Date() },
     })
 
-    await recordAudit({ actorId: admin.id, action: 'user.blocked', entity: 'user', entityId: userId, ipHash })
+    await recordAudit({ actorId: null, adminActorId: admin.id, action: 'user.blocked', entity: 'user', entityId: userId, ipHash })
     return jsonOk(user)
   }
 
@@ -88,7 +78,7 @@ export const PATCH = route(async (request: Request) => {
       select: { id: true, status: true },
     })
 
-    await recordAudit({ actorId: admin.id, action: 'user.unblocked', entity: 'user', entityId: userId, ipHash })
+    await recordAudit({ actorId: null, adminActorId: admin.id, action: 'user.unblocked', entity: 'user', entityId: userId, ipHash })
     return jsonOk(user)
   }
 

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { jsonOk, route } from '@/lib/api'
-import { requireAdmin } from '@/lib/session'
+import { requireAdmin } from '@/lib/admin-session'
 import { listSmsMessages } from '@/lib/admin'
 import { formatPhoneForDisplay } from '@/lib/phone'
 

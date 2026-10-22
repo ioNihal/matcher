@@ -1,33 +1,62 @@
 import { NextResponse, type NextRequest } from 'next/server'
 
 /**
- * Cookie-presence routing for pages that should not be rendered without a session.
+ * Coarse routing between the three page tiers.
  *
- * This is a UX shortcut only — it saves an unauthenticated visitor from rendering a
- * dashboard shell that would immediately bounce them. It is explicitly NOT the
+ *   public   /, /login, /register, /forgot-pin, /terms, /privacy
+ *   member   /dashboard, /settings
+ *   operator /admin
+ *
+ * This file checks only whether a session cookie is *present*. That is enough to keep
+ * the wrong chrome out of the wrong place, and nothing more. It is explicitly NOT the
  * security boundary:
  *
- *  - the cookie value is never verified here, only checked for presence
- *  - a forged or expired cookie gets past this file and is then rejected by
- *    `requireUser()` in the page's own data fetch
+ *  - the cookie value is never verified here, only counted
+ *  - a forged or expired cookie sails through and is rejected by the server layout,
+ *    which verifies the separate admin-session token against the database
  *
- * Real access control lives at the data layer, where the session token is hashed
- * and looked up on every request.
+ * The real access control is therefore in two places, both server-side and both
+ * verifying the session rather than its presence: the layout, and `requireAdmin()` on
+ * every `/api/admin/*` handler. This layer is the optimisation that stops an
+ * unauthenticated visitor downloading a shell they will immediately be bounced from.
+ *
+ * Note what this file deliberately does NOT do: redirect a visitor who *has* a cookie
+ * away from /login. Presence is not validity, and a stale or forged cookie would ping
+ * pong between here and the protected layout forever. The reverse redirect lives in the
+ * auth-only route group, which verifies the session before acting on it.
  */
 const SESSION_COOKIE = 'fmc_session'
+const ADMIN_SESSION_COOKIE = 'fmc_admin_session'
 
-/** Pages that redirect to sign-in when no session cookie is present. */
-const PROTECTED = ['/dashboard', '/settings', '/admin']
+/** Tiers a visitor cannot enter without a session. */
+const MEMBER_ONLY = ['/dashboard', '/settings']
+const OPERATOR_ONLY = ['/admin']
+
+function matches(pathname: string, prefixes: string[]): boolean {
+  return prefixes.some((path) => pathname === path || pathname.startsWith(`${path}/`))
+}
 
 export function proxy(request: NextRequest): NextResponse {
   const { pathname } = request.nextUrl
-  const hasSession = Boolean(request.cookies.get(SESSION_COOKIE)?.value)
+  const hasSessionCookie = Boolean(request.cookies.get(SESSION_COOKIE)?.value)
+  const hasAdminSessionCookie = Boolean(request.cookies.get(ADMIN_SESSION_COOKIE)?.value)
 
-  if (!hasSession && PROTECTED.some((path) => pathname === path || pathname.startsWith(`${path}/`))) {
+  if (pathname === '/admin/login') return NextResponse.next()
+
+  if (!hasSessionCookie && matches(pathname, MEMBER_ONLY)) {
     const url = request.nextUrl.clone()
-    // Preserve the destination so the user lands where they were heading.
     url.pathname = '/login'
-    url.search = pathname === '/dashboard' ? '' : `?next=${encodeURIComponent(pathname)}`
+    // Preserve where they were heading, but only for the member tier. An operator
+    // URL carries no extra information, and round-tripping it through the login page
+    // would just bounce them somewhere their cookie cannot yet reach.
+    url.search = `?next=${encodeURIComponent(pathname)}`
+    return NextResponse.redirect(url)
+  }
+
+  if (!hasAdminSessionCookie && matches(pathname, OPERATOR_ONLY)) {
+    const url = request.nextUrl.clone()
+    url.pathname = '/admin/login'
+    url.search = ''
     return NextResponse.redirect(url)
   }
 

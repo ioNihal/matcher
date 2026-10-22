@@ -45,7 +45,6 @@ export async function deleteOwnAccount(userId: string): Promise<void> {
         phone: tombstonePhone,
         phoneLast2: '--',
         pinHash: 'deleted',
-        isAdmin: false,
         status: 'DELETED',
         ageVerifiedAt: null,
         termsAcceptedAt: null,
@@ -59,18 +58,18 @@ export async function deleteOwnAccount(userId: string): Promise<void> {
 }
 
 /** Admin-triggered erasure that preserves the operational audit trail. */
-export async function anonymizeUser(userId: string, actorId: string): Promise<void> {
+export async function anonymizeUser(userId: string, adminActorId: string): Promise<void> {
   await deleteOwnAccount(userId)
   await db.auditLog.create({
     data: {
-      actorId,
+      adminActorId,
       action: 'user.anonymised',
       entity: 'user',
       entityId: userId,
       metadata: { via: 'admin' },
     },
   })
-  logger.warn('User anonymised by administrator', { userId, actorId })
+  logger.warn('User anonymised by administrator', { userId, adminActorId })
 }
 
 /** Purges expired OTP and rate-limit rows. Intended for a daily cron. */

@@ -1,5 +1,5 @@
 import { jsonOk, route } from '@/lib/api'
-import { requireAdmin } from '@/lib/session'
+import { requireAdmin } from '@/lib/admin-session'
 import { listCrushes } from '@/lib/admin'
 import { formatPhoneForDisplay } from '@/lib/phone'
 

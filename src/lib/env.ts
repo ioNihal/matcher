@@ -22,13 +22,14 @@ const serverSchema = z
 
     SMS_PROVIDER: z.enum(['mock', 'msg91']).default('mock'),
     DEV_TOOLS: z.string().optional(),
+    VERCEL_ENV: z.enum(['development', 'preview', 'production']).optional(),
+    VERCEL_URL: z.string().optional(),
+    PREVIEW_MOCK_SMS: z.string().optional(),
+    PREVIEW_MOCK_SMS_KEY: z.string().optional(),
     MSG91_AUTH_KEY: z.string().optional(),
     MSG91_AUTH_TEMPLATE_ID: z.string().optional(),
     MSG91_SMS_TEMPLATE_ID: z.string().optional(),
     MSG91_SENDER_ID: z.string().default('FMCMC'),
-
-    BOOTSTRAP_ADMIN_PHONE: z.string().optional(),
-    BOOTSTRAP_ADMIN_PIN: z.string().optional(),
 
     /**
      * Bypasses the production invariant checks below.
@@ -45,11 +46,26 @@ const serverSchema = z
     if (value.NODE_ENV !== 'production') return
     if (value.SKIP_ENV_VALIDATION === 'true') return
 
+    const previewMockSms =
+      value.VERCEL_ENV === 'preview' &&
+      value.PREVIEW_MOCK_SMS === 'true' &&
+      value.SMS_PROVIDER === 'mock'
+    if (previewMockSms) {
+      if (!value.PREVIEW_MOCK_SMS_KEY || value.PREVIEW_MOCK_SMS_KEY.length < 32) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['PREVIEW_MOCK_SMS_KEY'],
+          message: 'PREVIEW_MOCK_SMS_KEY must be at least 32 characters when Preview mock SMS is enabled.',
+        })
+      }
+      return
+    }
+
     if (value.SMS_PROVIDER !== 'msg91') {
       ctx.addIssue({
         code: 'custom',
         path: ['SMS_PROVIDER'],
-        message: 'SMS_PROVIDER must be "msg91" in production. Mock SMS is a dev-only tool.',
+        message: 'SMS_PROVIDER must be "msg91" in production. Mock SMS is allowed only in an explicitly enabled Vercel Preview deployment.',
       })
     }
     if (!value.MSG91_AUTH_KEY) {
@@ -87,12 +103,16 @@ if (!parsed.success) {
 export const env = parsed.data
 
 export const isProduction = env.NODE_ENV === 'production'
+export const mockSmsEnabled =
+  env.SMS_PROVIDER === 'mock' &&
+  ((!isProduction && env.DEV_TOOLS === 'true') ||
+    (isProduction && env.VERCEL_ENV === 'preview' && env.PREVIEW_MOCK_SMS === 'true'))
 
 /**
  * Dev-only tooling (mock OTP lookup route, on-screen OTP panel) is gated on
- * BOTH the NODE_ENV check and an explicit opt-in flag, so it cannot be enabled
- * in production even by mistake.
+ * An explicit opt-in flag. The Vercel Preview exception is separately gated on
+ * VERCEL_ENV, so production deployments cannot expose mock verification codes.
  */
-export const devToolsEnabled = !isProduction && env.DEV_TOOLS === 'true'
+export const devToolsEnabled = mockSmsEnabled
 
 export type Env = typeof env

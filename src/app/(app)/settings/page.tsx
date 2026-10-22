@@ -1,16 +1,14 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Heart, Monitor, Trash2, LogOut } from 'lucide-react'
+import { Monitor, Trash2, LogOut } from 'lucide-react'
 import { FormError } from '@/components/PhoneVerification'
 import { apiFetch, ApiRequestError } from '@/lib/client-api'
 
 interface MeResponse {
   phone: string
   phoneLast2: string
-  isAdmin: boolean
   memberSince: string
   consents: { age: boolean; terms: boolean; privacy: boolean }
   sessions: Array<{
@@ -67,11 +65,7 @@ export default function SettingsPage() {
   }
 
   return (
-    <main className="shell min-h-dvh py-8">
-      <Link href="/dashboard" className="mb-8 flex items-center gap-2 font-display text-lg">
-        <Heart className="size-5 fill-blush-500 text-blush-500" aria-hidden="true" />
-        Find My Crush
-      </Link>
+    <main className="shell flex-1 py-8">
 
       <h1 className="text-4xl">Settings</h1>
 
@@ -180,15 +174,6 @@ export default function SettingsPage() {
           </section>
         </div>
       ) : null}
-
-      <nav className="mt-8 flex gap-5 text-sm text-mist">
-        <Link href="/terms" className="underline underline-offset-4 hover:text-cream">
-          Terms
-        </Link>
-        <Link href="/privacy" className="underline underline-offset-4 hover:text-cream">
-          Privacy
-        </Link>
-      </nav>
     </main>
   )
 }

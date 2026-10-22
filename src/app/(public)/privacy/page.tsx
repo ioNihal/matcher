@@ -1,5 +1,4 @@
 import Link from 'next/link'
-import { Heart } from 'lucide-react'
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
@@ -10,11 +9,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <main className="shell min-h-dvh py-10">
-      <Link href="/" className="mb-8 flex items-center gap-2 font-display text-lg">
-        <Heart className="size-5 fill-blush-500 text-blush-500" aria-hidden="true" />
-        Find My Crush
-      </Link>
+    <main className="shell flex-1 py-10">
 
       <h1 className="text-4xl">Privacy Policy</h1>
       <p className="mt-2 text-sm text-mist">Last updated: {TODAY}</p>

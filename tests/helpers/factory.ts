@@ -5,6 +5,9 @@ import { linkCrushesToNewUser } from '@/lib/matching'
 
 const TABLES = [
   'audit_logs',
+  'admin_sessions',
+  'admin_accounts',
+  'mock_sms_inbox',
   'sms_messages',
   'matches',
   'crushes',
@@ -62,23 +65,6 @@ export async function createUser(phone = fakePhone(), pin = '1234'): Promise<Tes
 
   await linkCrushesToNewUser(user.id, user.phone)
 
-  return { ...user, pin }
-}
-
-export async function createAdminUser(phone = fakePhone(), pin = '0000'): Promise<TestUser> {
-  const pinHash = await hashPin(pin)
-  const user = await db.user.create({
-    data: {
-      phone,
-      phoneLast2: phone.slice(-2),
-      pinHash,
-      isAdmin: true,
-      ageVerifiedAt: new Date(),
-      termsAcceptedAt: new Date(),
-      privacyAcceptedAt: new Date(),
-    },
-    select: { id: true, phone: true },
-  })
   return { ...user, pin }
 }
 
