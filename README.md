@@ -80,7 +80,7 @@ npm run db:reset
 | `npm run dev`             | Development server                                              |
 | `npm run build`           | Production build                                                |
 | `npm run check`           | `typecheck` + `lint` + `test`                                   |
-| `npm run test`            | Full suite (123 tests) against `TEST_DATABASE_URL`              |
+| `npm run test`            | Full suite (132 tests) against `TEST_DATABASE_URL`              |
 | `npm run test:unit`       | Pure logic, no database                                         |
 | `npm run test:integration`| Database-backed suites                                          |
 | `npm run simulate`        | End-to-end matching rehearsal against the real database         |
@@ -115,7 +115,7 @@ See `.env.example` for the annotated list. The ones that matter most:
 - **`SESSION_SECRET`** — 64+ random hex chars. Rotating it invalidates every session.
 - **`OTP_PEPPER`** — 64+ random hex chars. Used for OTP hashes and verification proofs;
   rotating it invalidates live OTPs and unexpired verification proofs.
-- **`CRON_SECRET`** — required in the `x-cron-secret` header of the `/api/cron/*` routes.
+- **`CRON_SECRET`** — Vercel sends it as `Authorization: Bearer <secret>` to `/api/cron/*`.
 - **`SMS_PROVIDER`** — `mock` in development, `msg91` in production. Production refuses to
   start on `mock`.
 - **`DEV_TOOLS`** — exposes mock SMS to the admin dashboard in development. Vercel Preview
@@ -207,10 +207,10 @@ GET   /api/admin/settings      settings + their allowed bounds
 PATCH /api/admin/settings      update settings
 ```
 
-### Cron (requires `x-cron-secret`)
+### Cron (requires the Vercel Bearer secret or `x-cron-secret`)
 ```
-POST /api/cron/sms-drain      deliver queued match notifications
-POST /api/cron/maintenance    expire stale crushes, sweep OTPs and transient data
+GET  /api/cron/sms-drain      deliver queued match notifications
+GET  /api/cron/maintenance    expire stale crushes, sweep OTPs and transient data
 ```
 
 ---
@@ -222,7 +222,7 @@ whole point of this service, and a mocked database would happily agree to things
 does not.
 
 ```bash
-npm test                 # 123 tests
+npm test                 # 132 tests
 npm run test:integration # matching, auth, sms queue
 ```
 
@@ -234,21 +234,55 @@ and cleans up after itself.
 
 ## Deployment
 
-Targets Vercel with a managed Postgres. Admin accounts sign in at `/admin/login` with
-email/password and use a separate, 12-hour admin session. Member phone/PIN sessions do not
-grant administrator access.
+Targets Vercel with Postgres provisioned through the Marketplace. The simplest free
+starting point is [Neon](https://neon.com/pricing). Vercel-Managed Neon is billed through
+Vercel; Neon-Managed keeps billing in Neon. See the
+[Vercel Marketplace storage guide](https://vercel.com/docs/marketplace-storage).
 
-1. Set `DATABASE_URL` (pooled), `DIRECT_URL` (direct), `SESSION_SECRET`, `OTP_PEPPER`,
-  `CRON_SECRET`, `APP_URL`, and the MSG91 credentials. Do not set
-  `SKIP_ENV_VALIDATION` in Production.
-2. Run `npm run db:deploy` against `DIRECT_URL` from a machine that can reach it.
-3. Create the admin account against the production database using `npm run admin:create`
-  and `ADMIN_PROVISION_CONFIRM=CREATE_ADMIN`.
-4. For a separate friends-only Preview deployment, set `SMS_PROVIDER=mock` and
-  `PREVIEW_MOCK_SMS=true`; use an isolated Preview database and synthetic data.
-5. `vercel.json` defines the two cron schedules.
+1. Push the repository to GitHub, then import it as a Vercel project.
+2. In Vercel Marketplace, install Neon, choose the Free plan and a region near your users
+  and Vercel Functions.
+3. Create separate database resources for Production and Preview. Connect the Production
+  database to Production only, and a synthetic-data demo database to Preview only. Do not
+  branch Preview from a Production database containing real users. If enabling automatic
+  Preview Branching, branch from the synthetic demo database.
+4. Neon provides `DATABASE_URL` (pooled) and `DATABASE_URL_UNPOOLED` (direct). Prisma uses
+  `DATABASE_URL_UNPOOLED` for migrations when `DIRECT_URL` is not set. Do not map the
+  pooled URL to both variables.
+5. Set `SESSION_SECRET`, `OTP_PEPPER`, and `CRON_SECRET` for the required Vercel
+  environments. Set `APP_URL` to the canonical site origin. Never set
+  `SKIP_ENV_VALIDATION` on Vercel.
+6. For Production, set `SMS_PROVIDER=msg91` and the real MSG91 key/template variables.
+  Production refuses to start with mock SMS.
+7. For Preview, set `SMS_PROVIDER=mock`, `PREVIEW_MOCK_SMS=true`, and a unique
+  `PREVIEW_MOCK_SMS_KEY` of at least 32 characters, plus `PREVIEW_DEMO_PHONES` containing
+  only fake E.164 numbers reserved for this demo. For the six seeded accounts, use
+  `+919000000001` through `+919000000006`. Preview OTP requests outside that list are
+  rejected.
+8. In Vercel Build Settings, use `npx prisma migrate deploy && npm run build`. The Prisma
+  config selects the provider's unpooled URL, including the Preview branch URL.
+9. Provision the operator account against the intended database with
+  `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and `ADMIN_PROVISION_CONFIRM=CREATE_ADMIN`, then run
+  `npm run admin:create`. Do this separately for Production and the demo database.
+10. `vercel.json` runs both cron jobs once daily, compatible with Vercel Hobby. Match
+  notifications are also drained inline; queue retry latency can be up to a day on the
+  free plan. Use a paid plan and change the SMS-drain schedule to every few minutes if
+  faster retries are required.
 
-Runtime `DATABASE_URL` must be pooled; migrations must use the direct URL.
+The Free plan is useful for friend testing, not an uptime or scale guarantee. Check the
+provider's current quotas before inviting people; exceeding a free compute or egress limit
+can suspend access until the quota resets.
+
+### Friends Demo
+
+Point your local shell at the Preview database, then run `npm run db:deploy` and
+`npm run db:seed` once to create synthetic users and matches. Keep `NODE_ENV` non-production
+for this local seed command; never run it against the Production database. Give each friend
+a different seeded phone from `+919000000001` to `+919000000006`; all seeded accounts use
+PIN `1234`. They sign in at `/login`, add another participant's number to a slot, and both
+participants add each other to see a match. Do not share the operator login. For testing
+registration or PIN reset, an operator can read the mock code in `/admin` and relay it to
+the friend; only the configured fake demo numbers can request those codes.
 
 ---
 
@@ -279,7 +313,7 @@ src/
     sms/                 provider + queue
   generated/prisma/      generated client (gitignored)
 tests/
-  unit/ integration/     123 tests
+  unit/ integration/     132 tests
   unit/api-contract.test.ts   every apiFetch call site vs the methods its route exports
 ```
 

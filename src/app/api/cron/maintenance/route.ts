@@ -24,3 +24,5 @@ export const POST = route(async (request: Request) => {
 
   return jsonOk({ crushesExpired: crushes, otpsSwept: otps, ...transient })
 })
+
+export const GET = POST

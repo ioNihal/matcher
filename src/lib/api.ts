@@ -170,7 +170,12 @@ export async function parseJson<T>(request: Request, schema: ZodType<T>): Promis
  * one character at a time through response timing.
  */
 export function assertCronSecret(request: Request, expected: string): void {
-  const provided = request.headers.get('x-cron-secret')
+  const authorization = request.headers.get('authorization')
+  const provided = authorization
+    ? authorization.startsWith('Bearer ')
+      ? authorization.slice('Bearer '.length)
+      : null
+    : request.headers.get('x-cron-secret')
   if (!provided || !safeEqualHex(provided, expected)) {
     throw ApiError.forbidden('Invalid cron secret')
   }

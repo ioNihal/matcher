@@ -26,6 +26,7 @@ const serverSchema = z
     VERCEL_URL: z.string().optional(),
     PREVIEW_MOCK_SMS: z.string().optional(),
     PREVIEW_MOCK_SMS_KEY: z.string().optional(),
+    PREVIEW_DEMO_PHONES: z.string().optional(),
     MSG91_AUTH_KEY: z.string().optional(),
     MSG91_AUTH_TEMPLATE_ID: z.string().optional(),
     MSG91_SMS_TEMPLATE_ID: z.string().optional(),
@@ -56,6 +57,20 @@ const serverSchema = z
           code: 'custom',
           path: ['PREVIEW_MOCK_SMS_KEY'],
           message: 'PREVIEW_MOCK_SMS_KEY must be at least 32 characters when Preview mock SMS is enabled.',
+        })
+      }
+      const demoPhones = (value.PREVIEW_DEMO_PHONES ?? '')
+        .split(',')
+        .map((phone) => phone.trim())
+        .filter(Boolean)
+      if (
+        demoPhones.length === 0 ||
+        demoPhones.some((phone) => !/^\+91[6-9]\d{9}$/.test(phone))
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['PREVIEW_DEMO_PHONES'],
+          message: 'Set a comma-separated allowlist of canonical fake Indian demo numbers for Preview mock SMS.',
         })
       }
       return
@@ -108,11 +123,7 @@ export const mockSmsEnabled =
   ((!isProduction && env.DEV_TOOLS === 'true') ||
     (isProduction && env.VERCEL_ENV === 'preview' && env.PREVIEW_MOCK_SMS === 'true'))
 
-/**
- * Dev-only tooling (mock OTP lookup route, on-screen OTP panel) is gated on
- * An explicit opt-in flag. The Vercel Preview exception is separately gated on
- * VERCEL_ENV, so production deployments cannot expose mock verification codes.
- */
+/** Mock verification codes are local-dev or explicitly opted-in Preview only. */
 export const devToolsEnabled = mockSmsEnabled
 
 export type Env = typeof env

@@ -17,6 +17,9 @@ export default defineConfig({
     // The running application never reads this file: `src/lib/db.ts` builds its
     // own pool from `env.DATABASE_URL` via the driver adapter, which is what
     // lets the app use a pooled url on serverless while migrations stay direct.
-    url: process.env.DIRECT_URL ?? process.env.DATABASE_URL!,
+    url:
+      process.env.DIRECT_URL ??
+      process.env.DATABASE_URL_UNPOOLED ??
+      process.env.DATABASE_URL!,
   },
 })

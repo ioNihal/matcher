@@ -23,3 +23,5 @@ export const POST = route(async (request: Request) => {
 
   return jsonOk(result)
 })
+
+export const GET = POST

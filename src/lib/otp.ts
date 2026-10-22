@@ -7,6 +7,8 @@ import { getSettings } from './settings'
 import { consumeRateLimit, rateLimitKeys, rateLimitWindows } from './rate-limit'
 import { deliverOtp } from './sms/queue'
 import type { OtpPurpose } from '@/generated/prisma/enums'
+import { env } from './env'
+import { ApiError } from './api'
 
 export type VerificationPurpose = 'REGISTER' | 'RESET_PIN'
 
@@ -72,6 +74,23 @@ export async function requestOtp(
   ipHash: string | null = null,
 ): Promise<{ phone: string; expiresInSeconds: number; delivered: boolean }> {
   const phone = normalizeIndianPhone(rawPhone)
+
+  if (
+    env.VERCEL_ENV === 'preview' &&
+    env.PREVIEW_MOCK_SMS === 'true' &&
+    env.SMS_PROVIDER === 'mock'
+  ) {
+    const allowedPhones = new Set(
+      (env.PREVIEW_DEMO_PHONES ?? '')
+        .split(',')
+        .map((allowedPhone) => allowedPhone.trim())
+        .filter(Boolean),
+    )
+    if (!allowedPhones.has(phone)) {
+      throw ApiError.forbidden('This Preview accepts only the supplied demo phone numbers.')
+    }
+  }
+
   const settings = await getSettings()
 
   const resend = await getOtpCooldown(phone)
