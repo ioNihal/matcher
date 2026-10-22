@@ -259,8 +259,9 @@ Vercel; Neon-Managed keeps billing in Neon. See the
   only fake E.164 numbers reserved for this demo. For the six seeded accounts, use
   `+919000000001` through `+919000000006`. Preview OTP requests outside that list are
   rejected.
-8. In Vercel Build Settings, use `npx prisma migrate deploy && npm run build`. The Prisma
-  config selects the provider's unpooled URL, including the Preview branch URL.
+8. In Vercel Build Settings, use `npm run db:generate && npm run db:deploy && npm run build`.
+  The generated client is not committed, and the Prisma config selects the provider's
+  unpooled URL, including the Preview branch URL.
 9. Provision the operator account against the intended database with
   `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and `ADMIN_PROVISION_CONFIRM=CREATE_ADMIN`, then run
   `npm run admin:create`. Do this separately for Production and the demo database.
